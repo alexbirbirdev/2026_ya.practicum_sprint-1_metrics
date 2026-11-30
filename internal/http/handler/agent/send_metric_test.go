@@ -10,7 +10,6 @@ import (
 	repomocks "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/usecase/metric/mocks"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/entity"
 	vo "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object"
-	appErrors "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object/errors"
 	httplib "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http/handler/agent"
 	metricHandlers "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http/handler/metric"
@@ -24,10 +23,9 @@ import (
 
 func TestHandler_SendMetric(t *testing.T) {
 	repo := repomocks.NewMockMetricsRepository(t)
-	repo.EXPECT().FindMetricByNameAndType(mock.Anything, mock.Anything).
-		Return(entity.Metric{}, appErrors.ErrNotFound)
-	repo.EXPECT().CreateMetric(mock.Anything).Return(nil)
-	repo.EXPECT().UpdateMetric(mock.Anything).Return(nil).Maybe()
+	repo.EXPECT().SaveMetric(mock.Anything).RunAndReturn(func(metric entity.Metric) (entity.Metric, error) {
+		return metric, nil
+	})
 
 	metricsUsecases := usecase.NewMetricUsecases(repo)
 

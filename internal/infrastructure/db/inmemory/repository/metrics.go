@@ -35,26 +35,23 @@ func (r *MetricsRepository) ReplaceAllMetrics(metrics []entity.Metric) {
 	}
 }
 
-func (r *MetricsRepository) CreateMetric(metric entity.Metric) error {
+func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	newMetric := models.MapToModel(&metric)
-	r.db.Metrics = append(r.db.Metrics, *newMetric)
-	return nil
-}
-func (r *MetricsRepository) UpdateMetric(metric entity.Metric) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	for i := range r.db.Metrics {
-		inMemoryMetric := &r.db.Metrics[i]
+	for i, inMemoryMetric := range r.db.Metrics {
 		if inMemoryMetric.ID == metric.Name && inMemoryMetric.MType == metric.Type {
+			if metric.CounterValue != nil {
+				value := *inMemoryMetric.Delta + *metric.CounterValue
+				metric.CounterValue = &value
+			}
 			r.db.Metrics[i] = *models.MapToModel(&metric)
-			return nil
+			return metric, nil
 		}
 	}
-	return errors.ErrNotFound
+
+	r.db.Metrics = append(r.db.Metrics, *models.MapToModel(&metric))
+	return metric, nil
 }
 
 func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {

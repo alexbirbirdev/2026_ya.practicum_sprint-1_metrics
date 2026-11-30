@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 
 	_ "github.com/lib/pq"
@@ -17,60 +18,76 @@ import (
 	filestorage "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/infrastructure/db/file_storage"
 	models "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/infrastructure/db/inmemory/models/metric"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/infrastructure/db/inmemory/repository"
+	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/infrastructure/db/postgres"
+	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/migrations"
 )
 
 func main() {
-	cfg := config.GetConfig()
-
 	logger.InitAppLogger("info")
-
-	db, err := sql.Open("postgres", cfg.DB.DSN)
-	if err != nil {
-		log.Fatalf("failed to connect to DB: %v", err)
+	if err := run(config.GetConfig()); err != nil {
+		log.Fatal(err)
 	}
-	defer db.Close()
+}
 
-	inMemoryDB, err := models.NewInMemoryMetrics()
-	if err != nil {
-		log.Fatalf("fail to initialize DB: %v", err)
-	}
+func run(cfg config.Server) error {
+	var db *sql.DB
+	var metricsRepository usecase.MetricsRepository
 
-	fileStorage := filestorage.FileStorage{
-		Path: cfg.FileStorage.FileStoragePath,
-	}
-
-	baseRepository := repository.NewMetricsRepository(inMemoryDB)
-
-	if cfg.FileStorage.Restore {
-		loaded, err := fileStorage.Load()
+	if cfg.DB.DSN != "" {
+		var err error
+		db, err = sql.Open("postgres", cfg.DB.DSN)
 		if err != nil {
-			log.Fatalf("failed to load metrics from file: %v", err)
+			return fmt.Errorf("open PostgreSQL: %w", err)
 		}
-		if len(loaded) > 0 {
-			baseRepository.ReplaceAllMetrics(loaded)
+		defer db.Close()
+
+		if err := migrations.Up(db); err != nil {
+			return fmt.Errorf("apply PostgreSQL migrations: %w", err)
+		}
+		metricsRepository = postgres.NewMetricsRepository(db)
+	} else {
+		var err error
+		metricsRepository, err = newLocalRepository(cfg.FileStorage)
+		if err != nil {
+			return err
 		}
 	}
-
-	metricsRepository := repository.NewPersistingMetricsRepository(
-		baseRepository,
-		fileStorage,
-		cfg.FileStorage.StoreInterval,
-	)
-
-	metricsRepository.RunPeriodicMetricsSaving()
 
 	metricsUsecases := usecase.NewMetricUsecases(metricsRepository)
 	serverUsecases := server.NewServerUsecase(db)
+	router := http.NewHTTPRouter(http.HTTPHandlers{
+		Metrics: metricHandlers.NewMetricHandler(metricsUsecases),
+		Server:  serverHandler.NewServerHandler(serverUsecases),
+	})
 
-	metricsHandlers := metricHandlers.NewMetricHandler(metricsUsecases)
-	serverHandlers := serverHandler.NewServerHandler(serverUsecases)
+	return http.NewHTTPServer(cfg.HTTP.Addr, router)
+}
 
-	handlers := http.HTTPHandlers{
-		Metrics: metricsHandlers,
-		Server:  serverHandlers,
+func newLocalRepository(cfg config.FileStorage) (usecase.MetricsRepository, error) {
+	inMemoryDB, err := models.NewInMemoryMetrics()
+	if err != nil {
+		return nil, fmt.Errorf("initialize memory storage: %w", err)
 	}
 
-	router := http.NewHTTPRouter(handlers)
+	baseRepository := repository.NewMetricsRepository(inMemoryDB)
+	if cfg.FileStoragePath == "" {
+		return baseRepository, nil
+	}
 
-	http.NewHTTPServer(cfg.HTTP.Addr, router)
+	fileStorage := filestorage.FileStorage{Path: cfg.FileStoragePath}
+	if cfg.Restore {
+		loaded, err := fileStorage.Load()
+		if err != nil {
+			return nil, fmt.Errorf("load metrics from file: %w", err)
+		}
+		baseRepository.ReplaceAllMetrics(loaded)
+	}
+
+	persistingRepository := repository.NewPersistingMetricsRepository(
+		baseRepository,
+		fileStorage,
+		cfg.StoreInterval,
+	)
+	persistingRepository.RunPeriodicMetricsSaving()
+	return persistingRepository, nil
 }

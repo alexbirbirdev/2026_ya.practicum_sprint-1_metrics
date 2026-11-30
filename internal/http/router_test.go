@@ -33,8 +33,9 @@ func TestHTTPRouter(t *testing.T) {
 
 	repo.EXPECT().FindMetricByNameAndType(mock.Anything, mock.Anything).
 		Return(entity.Metric{}, appErrors.ErrNotFound)
-	repo.EXPECT().CreateMetric(mock.Anything).Return(nil)
-	repo.EXPECT().UpdateMetric(mock.Anything).Return(nil).Maybe()
+	repo.EXPECT().SaveMetric(mock.Anything).RunAndReturn(func(metric entity.Metric) (entity.Metric, error) {
+		return metric, nil
+	})
 
 	metricsUsecases := usecase.NewMetricUsecases(repo)
 
