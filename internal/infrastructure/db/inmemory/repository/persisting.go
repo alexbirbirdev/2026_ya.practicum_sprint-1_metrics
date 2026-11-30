@@ -2,6 +2,7 @@ package repository
 
 import (
 	"log"
+	"sync"
 	"time"
 
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/dto"
@@ -14,6 +15,7 @@ import (
 var _ interfaces.MetricsRepository = (*PersistingMetricsRepository)(nil)
 
 type PersistingMetricsRepository struct {
+	mu        sync.Mutex
 	innerRepo *MetricsRepository
 	storage   filestorage.FileStorage
 	interval  time.Duration
@@ -60,35 +62,28 @@ func (p *PersistingMetricsRepository) RunPeriodicMetricsSaving() {
 
 	go func() {
 		for {
+			p.mu.Lock()
 			if err := p.saveAllMetrics(); err != nil {
 				log.Printf("failed to save all metrics periodically: %v", err)
 			}
+			p.mu.Unlock()
 
 			time.Sleep(p.interval)
 		}
 	}()
 }
 
-func (p *PersistingMetricsRepository) CreateMetric(
-	metric entity.Metric,
-) error {
-	if err := p.innerRepo.CreateMetric(metric); err != nil {
-		return err
+func (p *PersistingMetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	saved, err := p.innerRepo.SaveMetric(metric)
+	if err != nil {
+		return entity.Metric{}, err
 	}
 
 	p.syncSaveAllMetricsIfNeeded()
-	return nil
-}
-
-func (p *PersistingMetricsRepository) UpdateMetric(
-	metric entity.Metric,
-) error {
-	if err := p.innerRepo.UpdateMetric(metric); err != nil {
-		return err
-	}
-
-	p.syncSaveAllMetricsIfNeeded()
-	return nil
+	return saved, nil
 }
 
 func (p *PersistingMetricsRepository) ListMetrics() ([]entity.Metric, error) {
