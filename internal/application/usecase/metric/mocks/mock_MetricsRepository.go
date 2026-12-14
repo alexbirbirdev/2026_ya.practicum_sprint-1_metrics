@@ -46,57 +46,6 @@ func (_m *MockMetricsRepository) EXPECT() *MockMetricsRepository_Expecter {
 	return &MockMetricsRepository_Expecter{mock: &_m.Mock}
 }
 
-// CreateMetric provides a mock function for the type MockMetricsRepository
-func (_mock *MockMetricsRepository) CreateMetric(metric entity.Metric) error {
-	ret := _mock.Called(metric)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CreateMetric")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(entity.Metric) error); ok {
-		r0 = returnFunc(metric)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockMetricsRepository_CreateMetric_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateMetric'
-type MockMetricsRepository_CreateMetric_Call struct {
-	*mock.Call
-}
-
-// CreateMetric is a helper method to define mock.On call
-//   - metric entity.Metric
-func (_e *MockMetricsRepository_Expecter) CreateMetric(metric any) *MockMetricsRepository_CreateMetric_Call {
-	return &MockMetricsRepository_CreateMetric_Call{Call: _e.mock.On("CreateMetric", metric)}
-}
-
-func (_c *MockMetricsRepository_CreateMetric_Call) Run(run func(metric entity.Metric)) *MockMetricsRepository_CreateMetric_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 entity.Metric
-		if args[0] != nil {
-			arg0 = args[0].(entity.Metric)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockMetricsRepository_CreateMetric_Call) Return(err error) *MockMetricsRepository_CreateMetric_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockMetricsRepository_CreateMetric_Call) RunAndReturn(run func(metric entity.Metric) error) *MockMetricsRepository_CreateMetric_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // FindMetricByNameAndType provides a mock function for the type MockMetricsRepository
 func (_mock *MockMetricsRepository) FindMetricByNameAndType(metricName string, metricType valueobject.MetricType) (entity.Metric, error) {
 	ret := _mock.Called(metricName, metricType)
@@ -218,35 +167,40 @@ func (_c *MockMetricsRepository_ListMetrics_Call) RunAndReturn(run func() ([]ent
 	return _c
 }
 
-// UpdateMetric provides a mock function for the type MockMetricsRepository
-func (_mock *MockMetricsRepository) UpdateMetric(metric entity.Metric) error {
+func (_mock *MockMetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
 	ret := _mock.Called(metric)
 
 	if len(ret) == 0 {
-		panic("no return value specified for UpdateMetric")
+		panic("no return value specified for SaveMetric")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(entity.Metric) error); ok {
+	var r0 entity.Metric
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(entity.Metric) (entity.Metric, error)); ok {
+		return returnFunc(metric)
+	}
+	if returnFunc, ok := ret.Get(0).(func(entity.Metric) entity.Metric); ok {
 		r0 = returnFunc(metric)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(entity.Metric)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(entity.Metric) error); ok {
+		r1 = returnFunc(metric)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
-// MockMetricsRepository_UpdateMetric_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateMetric'
-type MockMetricsRepository_UpdateMetric_Call struct {
+type MockMetricsRepository_SaveMetric_Call struct {
 	*mock.Call
 }
 
-// UpdateMetric is a helper method to define mock.On call
-//   - metric entity.Metric
-func (_e *MockMetricsRepository_Expecter) UpdateMetric(metric any) *MockMetricsRepository_UpdateMetric_Call {
-	return &MockMetricsRepository_UpdateMetric_Call{Call: _e.mock.On("UpdateMetric", metric)}
+func (_e *MockMetricsRepository_Expecter) SaveMetric(metric any) *MockMetricsRepository_SaveMetric_Call {
+	return &MockMetricsRepository_SaveMetric_Call{Call: _e.mock.On("SaveMetric", metric)}
 }
 
-func (_c *MockMetricsRepository_UpdateMetric_Call) Run(run func(metric entity.Metric)) *MockMetricsRepository_UpdateMetric_Call {
+func (_c *MockMetricsRepository_SaveMetric_Call) Run(run func(metric entity.Metric)) *MockMetricsRepository_SaveMetric_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 entity.Metric
 		if args[0] != nil {
@@ -259,12 +213,12 @@ func (_c *MockMetricsRepository_UpdateMetric_Call) Run(run func(metric entity.Me
 	return _c
 }
 
-func (_c *MockMetricsRepository_UpdateMetric_Call) Return(err error) *MockMetricsRepository_UpdateMetric_Call {
-	_c.Call.Return(err)
+func (_c *MockMetricsRepository_SaveMetric_Call) Return(metric1 entity.Metric, err error) *MockMetricsRepository_SaveMetric_Call {
+	_c.Call.Return(metric1, err)
 	return _c
 }
 
-func (_c *MockMetricsRepository_UpdateMetric_Call) RunAndReturn(run func(metric entity.Metric) error) *MockMetricsRepository_UpdateMetric_Call {
+func (_c *MockMetricsRepository_SaveMetric_Call) RunAndReturn(run func(metric entity.Metric) (entity.Metric, error)) *MockMetricsRepository_SaveMetric_Call {
 	_c.Call.Return(run)
 	return _c
 }
