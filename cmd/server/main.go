@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -41,7 +42,9 @@ func run(cfg config.Server) error {
 		}
 		defer db.Close()
 
-		if err := migrations.Up(db); err != nil {
+		if err := postgres.WithRetry(context.Background(), func() error {
+			return migrations.Up(db)
+		}); err != nil {
 			return fmt.Errorf("apply PostgreSQL migrations: %w", err)
 		}
 		metricsRepository = postgres.NewMetricsRepository(db)

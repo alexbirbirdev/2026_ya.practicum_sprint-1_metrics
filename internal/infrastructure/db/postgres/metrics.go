@@ -31,10 +31,16 @@ const upsertMetric = `
 func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
 	const query = upsertMetric + " RETURNING name, type, delta, value"
 
-	return scanMetric(r.db.QueryRow(query, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue))
+	return r.queryMetric(query, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue)
 }
 
 func (r *MetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	return WithRetry(ctx, func() error {
+		return r.saveMetrics(ctx, metrics)
+	})
+}
+
+func (r *MetricsRepository) saveMetrics(ctx context.Context, metrics []entity.Metric) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -56,6 +62,16 @@ func (r *MetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Me
 }
 
 func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {
+	var metrics []entity.Metric
+	err := WithRetry(context.Background(), func() error {
+		var err error
+		metrics, err = r.listMetrics()
+		return err
+	})
+	return metrics, err
+}
+
+func (r *MetricsRepository) listMetrics() ([]entity.Metric, error) {
 	rows, err := r.db.Query("SELECT name, type, delta, value FROM metrics ORDER BY name, type")
 	if err != nil {
 		return nil, err
@@ -76,10 +92,20 @@ func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {
 func (r *MetricsRepository) FindMetricByNameAndType(name string, metricType vo.MetricType) (entity.Metric, error) {
 	const query = "SELECT name, type, delta, value FROM metrics WHERE name = $1 AND type = $2"
 
-	metric, err := scanMetric(r.db.QueryRow(query, name, metricType.String()))
+	metric, err := r.queryMetric(query, name, metricType.String())
 	if errors.Is(err, sql.ErrNoRows) {
 		return entity.Metric{}, appErrors.ErrNotFound
 	}
+	return metric, err
+}
+
+func (r *MetricsRepository) queryMetric(query string, args ...any) (entity.Metric, error) {
+	var metric entity.Metric
+	err := WithRetry(context.Background(), func() error {
+		var err error
+		metric, err = scanMetric(r.db.QueryRow(query, args...))
+		return err
+	})
 	return metric, err
 }
 
