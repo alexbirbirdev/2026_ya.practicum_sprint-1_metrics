@@ -2,10 +2,13 @@ package metric
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"mime"
 	"net/http"
 
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/dto"
@@ -15,6 +18,7 @@ import (
 )
 
 type MetricUsecase interface {
+	UpdateMetrics(ctx context.Context, in []dto.Metrics) error
 	IncrementCounter(in dto.Metrics) (dto.Metrics, error)
 	UpdateGauge(in dto.Metrics) (dto.Metrics, error)
 	GetAllMetrics() ([]dto.Metrics, error)
@@ -69,6 +73,30 @@ func (h MetricHandlers) AcceptMetric(res http.ResponseWriter, req *http.Request)
 	if err != nil {
 		log.Printf("update gauge: %v", err)
 		http.Error(res, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	res.WriteHeader(http.StatusOK)
+}
+
+func (h MetricHandlers) UpdateMetrics(res http.ResponseWriter, req *http.Request) {
+	contentType, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	if err != nil || contentType != vo.ContentTypeApplicationJSON {
+		res.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	var metrics []dto.Metrics
+	body, err := io.ReadAll(req.Body)
+	if err != nil || json.Unmarshal(body, &metrics) != nil || metrics == nil {
+		res.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if err := h.metricsUsecases.UpdateMetrics(req.Context(), metrics); err != nil {
+		if errors.Is(err, appErrors.ErrHTTPStatusBadRequest) {
+			res.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		log.Printf("update metrics: %v", err)
+		res.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	res.WriteHeader(http.StatusOK)

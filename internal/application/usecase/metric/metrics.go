@@ -1,6 +1,7 @@
 package metric
 
 import (
+	"context"
 	"errors"
 
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/dto"
@@ -19,6 +20,20 @@ func NewMetricUsecases(
 	return &MetricUsecases{
 		repo: repo,
 	}
+}
+
+func (u *MetricUsecases) UpdateMetrics(ctx context.Context, in []dto.Metrics) error {
+	metrics := make([]entity.Metric, 0, len(in))
+	for _, m := range in {
+		if m.ID == "" || m.Validate() != nil {
+			return appErrors.ErrHTTPStatusBadRequest
+		}
+		metrics = append(metrics, entity.Metric{Name: m.ID, Type: m.MType, CounterValue: m.Delta, GaugeValue: m.Value})
+	}
+	if len(metrics) == 0 {
+		return nil
+	}
+	return u.repo.SaveMetrics(ctx, metrics)
 }
 
 func (u *MetricUsecases) IncrementCounter(in dto.Metrics) (dto.Metrics, error) {

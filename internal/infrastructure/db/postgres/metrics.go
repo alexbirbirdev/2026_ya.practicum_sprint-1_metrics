@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 
@@ -20,16 +21,38 @@ func NewMetricsRepository(db *sql.DB) *MetricsRepository {
 	return &MetricsRepository{db: db}
 }
 
-func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
-	const query = `
+const upsertMetric = `
 		INSERT INTO metrics (name, type, delta, value)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (name, type) DO UPDATE SET
 			delta = metrics.delta + EXCLUDED.delta,
-			value = EXCLUDED.value
-		RETURNING name, type, delta, value`
+			value = EXCLUDED.value`
+
+func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
+	const query = upsertMetric + " RETURNING name, type, delta, value"
 
 	return scanMetric(r.db.QueryRow(query, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue))
+}
+
+func (r *MetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	stmt, err := tx.PrepareContext(ctx, upsertMetric)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, metric := range metrics {
+		if _, err := stmt.ExecContext(ctx, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {

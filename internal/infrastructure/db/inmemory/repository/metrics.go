@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"sync"
 
 	interfaces "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/usecase/metric"
@@ -39,6 +40,22 @@ func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, err
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	return r.saveMetricLocked(metric), nil
+}
+
+func (r *MetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, metric := range metrics {
+		r.saveMetricLocked(metric)
+	}
+	return nil
+}
+
+func (r *MetricsRepository) saveMetricLocked(metric entity.Metric) entity.Metric {
 	for i, inMemoryMetric := range r.db.Metrics {
 		if inMemoryMetric.ID == metric.Name && inMemoryMetric.MType == metric.Type {
 			if metric.CounterValue != nil {
@@ -46,12 +63,12 @@ func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, err
 				metric.CounterValue = &value
 			}
 			r.db.Metrics[i] = *models.MapToModel(&metric)
-			return metric, nil
+			return metric
 		}
 	}
 
 	r.db.Metrics = append(r.db.Metrics, *models.MapToModel(&metric))
-	return metric, nil
+	return metric
 }
 
 func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"log"
 	"sync"
 	"time"
@@ -84,6 +85,16 @@ func (p *PersistingMetricsRepository) SaveMetric(metric entity.Metric) (entity.M
 
 	p.syncSaveAllMetricsIfNeeded()
 	return saved, nil
+}
+
+func (p *PersistingMetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.innerRepo.SaveMetrics(ctx, metrics); err != nil {
+		return err
+	}
+	p.syncSaveAllMetricsIfNeeded()
+	return nil
 }
 
 func (p *PersistingMetricsRepository) ListMetrics() ([]entity.Metric, error) {

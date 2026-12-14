@@ -5,6 +5,8 @@
 package mocks
 
 import (
+	"context"
+
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/entity"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object"
 	mock "github.com/stretchr/testify/mock"
@@ -219,6 +221,58 @@ func (_c *MockMetricsRepository_SaveMetric_Call) Return(metric1 entity.Metric, e
 }
 
 func (_c *MockMetricsRepository_SaveMetric_Call) RunAndReturn(run func(metric entity.Metric) (entity.Metric, error)) *MockMetricsRepository_SaveMetric_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+func (_mock *MockMetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	ret := _mock.Called(ctx, metrics)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveMetrics")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []entity.Metric) error); ok {
+		r0 = returnFunc(ctx, metrics)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+type MockMetricsRepository_SaveMetrics_Call struct {
+	*mock.Call
+}
+
+func (_e *MockMetricsRepository_Expecter) SaveMetrics(ctx any, metrics any) *MockMetricsRepository_SaveMetrics_Call {
+	return &MockMetricsRepository_SaveMetrics_Call{Call: _e.mock.On("SaveMetrics", ctx, metrics)}
+}
+
+func (_c *MockMetricsRepository_SaveMetrics_Call) Run(run func(ctx context.Context, metrics []entity.Metric)) *MockMetricsRepository_SaveMetrics_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []entity.Metric
+		if args[1] != nil {
+			arg1 = args[1].([]entity.Metric)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMetricsRepository_SaveMetrics_Call) Return(err error) *MockMetricsRepository_SaveMetrics_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockMetricsRepository_SaveMetrics_Call) RunAndReturn(run func(ctx context.Context, metrics []entity.Metric) error) *MockMetricsRepository_SaveMetrics_Call {
 	_c.Call.Return(run)
 	return _c
 }

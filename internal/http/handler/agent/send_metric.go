@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -29,8 +28,17 @@ func NewHandler(baseURL string) *Handler {
 }
 
 func (h Handler) SendMetric(in dto.Metrics) (int, error) {
-	url := fmt.Sprintf("%s/update/", h.baseURL)
+	return h.send("/update/", in)
+}
 
+func (h Handler) SendMetrics(metrics []dto.Metrics) (int, error) {
+	if len(metrics) == 0 {
+		return http.StatusNoContent, nil
+	}
+	return h.send("/updates/", metrics)
+}
+
+func (h Handler) send(path string, in any) (int, error) {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return http.StatusBadRequest, err
@@ -48,7 +56,7 @@ func (h Handler) SendMetric(in dto.Metrics) (int, error) {
 		SetHeader("Content-Type", vo.ContentTypeApplicationJSON).
 		SetHeader("Content-Encoding", "gzip").
 		SetBody(buf.Bytes()).
-		Post(url)
+		Post(h.baseURL + path)
 	if err != nil {
 		return http.StatusBadRequest, err
 	}
