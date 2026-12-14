@@ -9,13 +9,18 @@ import (
 )
 
 type envConfig struct {
-	Addr            string `env:"ADDRESS"`
-	StoreInterval   int    `env:"STORE_INTERVAL"`
-	FileStoragePath string `env:"FILE_STORAGE_PATH"`
-	Restore         bool   `env:"RESTORE"`
+	Addr          string `env:"ADDRESS"`
+	StoreInterval int    `env:"STORE_INTERVAL"`
 }
 
 func applyEnv(cfg *Server) {
+	if path := os.Getenv("FILE_STORAGE_PATH"); path != "" {
+		cfg.FileStorage.FileStoragePath = path
+	}
+	if dsn := os.Getenv("DATABASE_DSN"); dsn != "" {
+		cfg.DB.DSN = dsn
+	}
+
 	var e envConfig
 	err := env.Parse(&e)
 	if err != nil {
@@ -28,9 +33,6 @@ func applyEnv(cfg *Server) {
 		if e.StoreInterval >= 0 {
 			cfg.FileStorage.StoreInterval = time.Duration(e.StoreInterval) * time.Second
 		}
-	}
-	if _, ok := os.LookupEnv("FILE_STORAGE_PATH"); ok && e.FileStoragePath != "" {
-		cfg.FileStorage.FileStoragePath = e.FileStoragePath
 	}
 	if _, ok := os.LookupEnv("RESTORE"); ok {
 		cfg.FileStorage.Restore = parseBool(os.Getenv("RESTORE"))
