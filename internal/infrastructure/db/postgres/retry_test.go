@@ -31,7 +31,7 @@ func TestWriteRetryCommitOutcome(t *testing.T) {
 		require.Equal(t, 1, attempts)
 	}
 
-	for _, code := range []pq.ErrorCode{pqerror.TRDeadlockDetected, pqerror.TRSerializationFailure} {
+	for _, code := range []pqerror.Code{pqerror.TRDeadlockDetected, pqerror.TRSerializationFailure} {
 		synctest.Test(t, func(t *testing.T) {
 			attempts := 0
 			err := retry.Do(t.Context(), isTransactionRollback, func() error {
