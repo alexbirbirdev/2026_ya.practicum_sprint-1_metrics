@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"sync"
 
 	interfaces "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/usecase/metric"
@@ -35,26 +36,39 @@ func (r *MetricsRepository) ReplaceAllMetrics(metrics []entity.Metric) {
 	}
 }
 
-func (r *MetricsRepository) CreateMetric(metric entity.Metric) error {
+func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	newMetric := models.MapToModel(&metric)
-	r.db.Metrics = append(r.db.Metrics, *newMetric)
+	return r.saveMetricLocked(metric), nil
+}
+
+func (r *MetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, metric := range metrics {
+		r.saveMetricLocked(metric)
+	}
 	return nil
 }
-func (r *MetricsRepository) UpdateMetric(metric entity.Metric) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 
-	for i := range r.db.Metrics {
-		inMemoryMetric := &r.db.Metrics[i]
+func (r *MetricsRepository) saveMetricLocked(metric entity.Metric) entity.Metric {
+	for i, inMemoryMetric := range r.db.Metrics {
 		if inMemoryMetric.ID == metric.Name && inMemoryMetric.MType == metric.Type {
+			if metric.CounterValue != nil {
+				value := *inMemoryMetric.Delta + *metric.CounterValue
+				metric.CounterValue = &value
+			}
 			r.db.Metrics[i] = *models.MapToModel(&metric)
-			return nil
+			return metric
 		}
 	}
-	return errors.ErrNotFound
+
+	r.db.Metrics = append(r.db.Metrics, *models.MapToModel(&metric))
+	return metric
 }
 
 func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {
