@@ -78,6 +78,8 @@ func (h MetricHandlers) AcceptMetric(res http.ResponseWriter, req *http.Request)
 	res.WriteHeader(http.StatusOK)
 }
 
+const maxBatchBodyBytes = 1 << 20
+
 func (h MetricHandlers) UpdateMetrics(res http.ResponseWriter, req *http.Request) {
 	contentType, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
 	if err != nil || contentType != vo.ContentTypeApplicationJSON {
@@ -85,7 +87,13 @@ func (h MetricHandlers) UpdateMetrics(res http.ResponseWriter, req *http.Request
 		return
 	}
 	var metrics []dto.Metrics
+	req.Body = http.MaxBytesReader(res, req.Body, maxBatchBodyBytes)
 	body, err := io.ReadAll(req.Body)
+	var sizeErr *http.MaxBytesError
+	if errors.As(err, &sizeErr) {
+		res.WriteHeader(http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil || json.Unmarshal(body, &metrics) != nil || metrics == nil {
 		res.WriteHeader(http.StatusBadRequest)
 		return

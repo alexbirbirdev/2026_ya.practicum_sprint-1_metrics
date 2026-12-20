@@ -17,3 +17,9 @@ func isConnectionError(err error) bool {
 	var pgErr *pq.Error
 	return errors.As(err, &pgErr) && len(pgErr.Code) == 5 && pgErr.Code.Class() == pqerror.ClassConnectionException
 }
+
+func isTransactionRollback(err error) bool {
+	var pgErr *pq.Error
+	return errors.As(err, &pgErr) &&
+		(pgErr.Code == pqerror.TRSerializationFailure || pgErr.Code == pqerror.TRDeadlockDetected)
+}

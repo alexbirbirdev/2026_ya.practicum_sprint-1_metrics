@@ -1,6 +1,9 @@
 package http_test
 
 import (
+	"bytes"
+	"compress/gzip"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,15 +11,67 @@ import (
 	"testing"
 
 	usecase "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/usecase/metric"
+	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/entity"
 	vo "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object"
 	httplib "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http/handler/metric"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http/handler/server"
+	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/http/middleware/compress"
 	models "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/infrastructure/db/inmemory/models/metric"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/infrastructure/db/inmemory/repository"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type batchRepository struct {
+	usecase.MetricsRepository
+	calls int
+}
+
+func (r *batchRepository) SaveMetrics(_ context.Context, _ []entity.Metric) error {
+	r.calls++
+	return nil
+}
+
+func TestUpdateMetricsLimitsDecodedBody(t *testing.T) {
+	repo := &batchRepository{}
+	router := httplib.NewHTTPRouter(httplib.HTTPHandlers{
+		Metrics: metric.NewMetricHandler(usecase.NewMetricUsecases(repo)),
+		Server:  server.NewServerHandler(nil),
+	})
+	handler := compress.WithCompression(router.Chi)
+	const batch = `[{"id":"n","type":"counter","delta":3}]`
+	const limit = 1 << 20
+	for _, encoding := range []string{"identity", "gzip"} {
+		t.Run(encoding, func(t *testing.T) {
+			repo.calls = 0
+			for _, size := range []int{limit + 1, limit} {
+				body := []byte(batch + strings.Repeat(" ", size-len(batch)))
+				if encoding == "gzip" {
+					var compressed bytes.Buffer
+					writer := gzip.NewWriter(&compressed)
+					_, err := writer.Write(body)
+					require.NoError(t, err)
+					require.NoError(t, writer.Close())
+					body = compressed.Bytes()
+					require.Less(t, len(body), limit)
+				}
+				req := httptest.NewRequest(http.MethodPost, "/updates/", bytes.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Content-Encoding", encoding)
+				res := httptest.NewRecorder()
+				handler.ServeHTTP(res, req)
+				if size > limit {
+					require.Equal(t, http.StatusRequestEntityTooLarge, res.Code)
+					require.Zero(t, repo.calls)
+				} else {
+					require.Equal(t, http.StatusOK, res.Code)
+					require.Equal(t, 1, repo.calls)
+				}
+			}
+		})
+	}
+}
 
 func TestUpdateMetrics(t *testing.T) {
 	db, err := models.NewInMemoryMetrics()

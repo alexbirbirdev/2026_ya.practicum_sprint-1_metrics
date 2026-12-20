@@ -3,14 +3,49 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"io"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	appErrors "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object/errors"
+	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/retry"
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWriteRetryCommitOutcome(t *testing.T) {
+	for _, failure := range []error{
+		&pq.Error{Code: pqerror.ConnectionFailure},
+		&pq.Error{Code: pqerror.TransactionResolutionUnknown},
+		io.EOF,
+	} {
+		attempts := 0
+		err := retry.Do(t.Context(), isTransactionRollback, func() error {
+			attempts++
+			return classifyCommitError(failure)
+		})
+		require.ErrorIs(t, err, appErrors.ErrCommitOutcomeUnknown)
+		require.ErrorIs(t, err, failure)
+		require.Equal(t, 1, attempts)
+	}
+
+	for _, code := range []pq.ErrorCode{pqerror.TRDeadlockDetected, pqerror.TRSerializationFailure} {
+		synctest.Test(t, func(t *testing.T) {
+			attempts := 0
+			err := retry.Do(t.Context(), isTransactionRollback, func() error {
+				attempts++
+				if attempts == 1 {
+					return classifyCommitError(&pq.Error{Code: code})
+				}
+				return nil
+			})
+			require.NoError(t, err)
+			require.Equal(t, 2, attempts)
+		})
+	}
+}
 
 func TestWithRetry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

@@ -67,6 +67,15 @@ func (u *AgentUsecase) sendBatch(keys *db.MetricsKeys, values *db.MetricsValues)
 	}
 
 	status, err := u.Handler.SendMetrics(batch)
+	if err == nil && status == http.StatusNotFound {
+		for _, metric := range batch {
+			status, err := u.Handler.SendMetric(metric)
+			if err == nil && status == http.StatusOK && metric.IsCounter() {
+				values.SubCounter(metric.ID, *metric.Delta)
+			}
+		}
+		return
+	}
 	if err != nil || status != http.StatusOK {
 		return
 	}

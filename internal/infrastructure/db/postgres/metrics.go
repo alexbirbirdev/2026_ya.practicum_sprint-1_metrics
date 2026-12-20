@@ -4,11 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 
 	interfaces "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/usecase/metric"
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/entity"
 	vo "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object"
 	appErrors "github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/domain/value_object/errors"
+	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/retry"
 )
 
 var _ interfaces.MetricsRepository = (*MetricsRepository)(nil)
@@ -31,16 +35,30 @@ const upsertMetric = `
 func (r *MetricsRepository) SaveMetric(metric entity.Metric) (entity.Metric, error) {
 	const query = upsertMetric + " RETURNING name, type, delta, value"
 
-	return r.queryMetric(query, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue)
+	var saved entity.Metric
+	err := retry.Do(context.Background(), isTransactionRollback, func() error {
+		var err error
+		saved, err = scanMetric(r.db.QueryRow(query, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue))
+		return err
+	})
+	return saved, err
 }
 
 func (r *MetricsRepository) SaveMetrics(ctx context.Context, metrics []entity.Metric) error {
-	return WithRetry(ctx, func() error {
+	return retry.Do(ctx, isTransactionRollback, func() error {
 		return r.saveMetrics(ctx, metrics)
 	})
 }
 
 func (r *MetricsRepository) saveMetrics(ctx context.Context, metrics []entity.Metric) error {
+	ordered := slices.Clone(metrics)
+	slices.SortStableFunc(ordered, func(a, b entity.Metric) int {
+		if order := strings.Compare(a.Name, b.Name); order != 0 {
+			return order
+		}
+		return strings.Compare(a.Type, b.Type)
+	})
+
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -53,12 +71,19 @@ func (r *MetricsRepository) saveMetrics(ctx context.Context, metrics []entity.Me
 	}
 	defer stmt.Close()
 
-	for _, metric := range metrics {
+	for _, metric := range ordered {
 		if _, err := stmt.ExecContext(ctx, metric.Name, metric.Type, metric.CounterValue, metric.GaugeValue); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return classifyCommitError(tx.Commit())
+}
+
+func classifyCommitError(err error) error {
+	if err == nil || isTransactionRollback(err) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", appErrors.ErrCommitOutcomeUnknown, err)
 }
 
 func (r *MetricsRepository) ListMetrics() ([]entity.Metric, error) {

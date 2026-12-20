@@ -60,3 +60,47 @@ func TestSendBatch(t *testing.T) {
 	require.Equal(t, int64(1), counters["PollCount"])
 	require.Equal(t, int32(2), requests.Load())
 }
+
+func TestSendBatchFallsBackToLegacyRoute(t *testing.T) {
+	var requests atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /update/{$}", func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		assert.Equal(t, "gzip", r.Header.Get("Content-Encoding"))
+		reader, err := gzip.NewReader(r.Body)
+		if !assert.NoError(t, err) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer reader.Close()
+		var metric dto.Metrics
+		if !assert.NoError(t, json.NewDecoder(reader).Decode(&metric)) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		switch metric.ID {
+		case "confirmed":
+			delta := int64(1)
+			assert.Equal(t, dto.Metrics{ID: "confirmed", MType: "counter", Delta: &delta}, metric)
+			w.WriteHeader(http.StatusOK)
+		case "failed":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			t.Errorf("unexpected metric: %v", metric)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	u := NewAgentUsecase(*handler.NewHandler(server.URL))
+	keys := &db.MetricsKeys{CounterMetricsKeys: []string{"confirmed", "failed"}}
+	values := db.NewMetricsValues()
+	values.IncCounter("confirmed")
+	values.IncCounter("failed")
+
+	u.sendBatch(keys, values)
+
+	require.Equal(t, int32(2), requests.Load())
+	require.Zero(t, values.Counter("confirmed"))
+	require.Equal(t, int64(1), values.Counter("failed"))
+}
