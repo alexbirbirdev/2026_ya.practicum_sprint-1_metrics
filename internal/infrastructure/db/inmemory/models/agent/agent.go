@@ -1,6 +1,9 @@
 package agent
 
-import "sync"
+import (
+	"maps"
+	"sync"
+)
 
 type MetricsKeys struct {
 	CounterMetricsKeys []string
@@ -72,6 +75,12 @@ func (v *MetricsValues) SetGauge(name string, value float64) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.gaugeMetricValues[name] = value
+}
+
+func (v *MetricsValues) Snapshot() (map[string]int64, map[string]float64) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return maps.Clone(v.counterMetricValues), maps.Clone(v.gaugeMetricValues)
 }
 
 func (v *MetricsValues) Counter(name string) int64 {

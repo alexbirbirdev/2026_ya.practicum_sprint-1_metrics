@@ -44,44 +44,44 @@ func (u *AgentUsecase) CollectMetrics(keys *db.MetricsKeys, values *db.MetricsVa
 
 func (u *AgentUsecase) SendMetrics(keys *db.MetricsKeys, values *db.MetricsValues, interval time.Duration) {
 	for {
-		countersSentOK := true
-		var sentPollCount int64
-		for _, m := range keys.CounterMetricsKeys {
-			value := values.Counter(m)
-			if m == "PollCount" {
-				sentPollCount = value
-			}
-			metricDTO := dto.Metrics{
-				ID:    m,
-				MType: vo.CounterMetricType.String(),
-				Delta: &value,
-			}
-			status, err := u.Handler.SendMetric(metricDTO)
-			if err != nil || status != http.StatusOK {
-				countersSentOK = false
-				break
-			}
-		}
-
-		gaugesSentOK := true
-		for _, m := range keys.GaugeMetricsKeys {
-			value := values.Gauge(m)
-			metricDTO := dto.Metrics{
-				ID:    m,
-				MType: vo.GaugeMetricType.String(),
-				Value: &value,
-			}
-			status, err := u.Handler.SendMetric(metricDTO)
-			if err != nil || status != http.StatusOK {
-				gaugesSentOK = false
-				break
-			}
-		}
-
-		if countersSentOK && gaugesSentOK {
-			values.SubCounter("PollCount", sentPollCount)
-		}
-
+		u.sendBatch(keys, values)
 		time.Sleep(interval)
+	}
+}
+
+func (u *AgentUsecase) sendBatch(keys *db.MetricsKeys, values *db.MetricsValues) {
+	counters, gauges := values.Snapshot()
+	batch := make([]dto.Metrics, 0, len(counters)+len(gauges))
+	for _, name := range keys.CounterMetricsKeys {
+		if delta, ok := counters[name]; ok {
+			batch = append(batch, dto.Metrics{ID: name, MType: vo.CounterMetricType.String(), Delta: &delta})
+		}
+	}
+	for _, name := range keys.GaugeMetricsKeys {
+		if value, ok := gauges[name]; ok {
+			batch = append(batch, dto.Metrics{ID: name, MType: vo.GaugeMetricType.String(), Value: &value})
+		}
+	}
+	if len(batch) == 0 {
+		return
+	}
+
+	status, err := u.Handler.SendMetrics(batch)
+	if err == nil && status == http.StatusNotFound {
+		for _, metric := range batch {
+			status, err := u.Handler.SendMetric(metric)
+			if err == nil && status == http.StatusOK && metric.IsCounter() {
+				values.SubCounter(metric.ID, *metric.Delta)
+			}
+		}
+		return
+	}
+	if err != nil || status != http.StatusOK {
+		return
+	}
+	for _, metric := range batch {
+		if metric.IsCounter() {
+			values.SubCounter(metric.ID, *metric.Delta)
+		}
 	}
 }

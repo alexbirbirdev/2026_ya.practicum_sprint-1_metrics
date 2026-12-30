@@ -1,6 +1,7 @@
 package metric
 
 import (
+	"context"
 	"errors"
 
 	"github.com/alexbirbirdev/2026_ya.practicum_sprint-1_metrics/internal/application/dto"
@@ -21,42 +22,27 @@ func NewMetricUsecases(
 	}
 }
 
+func (u *MetricUsecases) UpdateMetrics(ctx context.Context, in []dto.Metrics) error {
+	metrics := make([]entity.Metric, 0, len(in))
+	for _, m := range in {
+		if m.ID == "" || m.Validate() != nil {
+			return appErrors.ErrHTTPStatusBadRequest
+		}
+		metrics = append(metrics, entity.Metric{Name: m.ID, Type: m.MType, CounterValue: m.Delta, GaugeValue: m.Value})
+	}
+	if len(metrics) == 0 {
+		return nil
+	}
+	return u.repo.SaveMetrics(ctx, metrics)
+}
+
 func (u *MetricUsecases) IncrementCounter(in dto.Metrics) (dto.Metrics, error) {
 	metric, err := entity.NewCounterMetric(in.ID, *in.Delta)
 	if err != nil {
 		return dto.Metrics{}, err
 	}
-	existMetric, err := u.repo.FindMetricByNameAndType(metric.Name, vo.CounterMetricType)
-	if err != nil {
-		if errors.Is(err, appErrors.ErrNotFound) {
-			err = u.repo.CreateMetric(*metric)
-			if err != nil {
-				return dto.Metrics{}, err
-			}
-			return dto.Metrics{
-				ID:    metric.Name,
-				MType: vo.CounterMetricType.String(),
-				Delta: metric.CounterValue,
-			}, nil
-		}
-		return dto.Metrics{}, err
-	}
-	newDelta, err := existMetric.IncrementCounterValue(metric.CounterValue)
-	if err != nil {
-		return dto.Metrics{}, err
-	}
-
-	err = u.repo.UpdateMetric(existMetric)
-	if err != nil {
-		return dto.Metrics{}, err
-	}
-	responseDTO := dto.Metrics{
-		ID:    in.ID,
-		MType: in.MType,
-		Delta: newDelta,
-	}
-
-	return responseDTO, nil
+	saved, err := u.repo.SaveMetric(*metric)
+	return saved.MapToDTO(), err
 }
 
 func (u *MetricUsecases) UpdateGauge(in dto.Metrics) (dto.Metrics, error) {
@@ -64,40 +50,8 @@ func (u *MetricUsecases) UpdateGauge(in dto.Metrics) (dto.Metrics, error) {
 	if err != nil {
 		return dto.Metrics{}, err
 	}
-	existMetric, err := u.repo.FindMetricByNameAndType(metric.Name, vo.MetricType(metric.Type))
-	if err != nil {
-		if errors.Is(err, appErrors.ErrNotFound) {
-			err = u.repo.CreateMetric(*metric)
-			if err != nil {
-				return dto.Metrics{}, err
-			}
-			return dto.Metrics{
-				ID:    metric.Name,
-				MType: vo.GaugeMetricType.String(),
-				Value: metric.GaugeValue,
-			}, nil
-		}
-		return dto.Metrics{}, err
-	}
-	var newValue *float64
-	if metric.GaugeValue != nil {
-		newValue = metric.GaugeValue
-	}
-	val, err := existMetric.UpdateGaugeValue(newValue)
-	if err != nil {
-		return dto.Metrics{}, err
-	}
-	err = u.repo.UpdateMetric(existMetric)
-	if err != nil {
-		return dto.Metrics{}, err
-	}
-	responseDTO := dto.Metrics{
-		ID:    in.ID,
-		MType: in.MType,
-		Value: val,
-	}
-
-	return responseDTO, nil
+	saved, err := u.repo.SaveMetric(*metric)
+	return saved.MapToDTO(), err
 }
 
 func (u *MetricUsecases) GetAllMetrics() ([]dto.Metrics, error) {
